@@ -3,7 +3,7 @@ set -Eeuo pipefail
 umask 077
 DIR=/tmp/easybuggy-training
 mkdir -p "$DIR"
-rm -f "$DIR/ready" "$DIR/failed" "$DIR/browser-password"
+rm -f "$DIR/ready" "$DIR/failed" "$DIR/browser-password" "$DIR/browser-connection.txt"
 : > "$DIR/setup.log"
 exec >>"$DIR/setup.log" 2>&1
 APP_IMAGE=tamura246/easybuggy-boot:latest
@@ -48,7 +48,7 @@ if docker network inspect "$NET" >/dev/null 2>&1; then
 else
   docker network create --internal "$NET"
 fi
-docker run -d --name easybuggy --network "$NET" --memory=2g --cpus="$APP_CPUS" -e TZ=Asia/Tokyo "$APP_IMAGE"
+docker run -d --name easybuggy --network "$NET" --memory=2g --cpus="$APP_CPUS" -e TZ=Asia/Tokyo -e SPRING_MVC_LOCALE=ja_JP -e SPRING_MVC_LOCALE_RESOLVER=fixed "$APP_IMAGE"
 log '[5/7] Waiting for EasyBuggy HTTPS response'
 APP_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' easybuggy)
 log "EasyBuggy container IP=$APP_IP"
@@ -89,7 +89,9 @@ if ip -4 addr show | grep -q '172\.30\.1\.2/'; then
   GUI_BIND+=(-p 172.30.1.2:5800:5800)
 fi
 docker run -d --name chromium --network bridge --shm-size=512m --memory=1g \
-  -e TZ=Asia/Tokyo -e WEB_AUTHENTICATION=1 \
+  -e TZ=Asia/Tokyo -e LANG=ja_JP.UTF-8 -e ENABLE_CJK_FONT=1 \
+  -e CHROMIUM_CUSTOM_ARGS="--lang=ja --accept-lang=ja-JP,ja,en-US,en" \
+  -e WEB_AUTHENTICATION=1 \
   -e WEB_AUTHENTICATION_ALLOW_INSECURE=1 -e SECURE_CONNECTION=0 \
   -e WEB_AUTHENTICATION_USERNAME=trainee -e WEB_AUTHENTICATION_PASSWORD="$PASSWORD" \
   -e WEB_AUTHENTICATION_TOKEN_VALIDITY_TIME=2 \
@@ -111,7 +113,10 @@ for i in $(seq 1 90); do
   sleep 2
 done
 docker ps --filter name=easybuggy --filter name=chromium
-log 'READY: local service checks passed; open the GUI link and sign in.'
+GUI_URL=$(sed 's/PORT/5800/g' /etc/killercoda/host 2>/dev/null || true)
+printf 'Browser URL: %s\nBrowser username: trainee\nBrowser password: %s\nEasyBuggy URL: https://easybuggy/\n' "${GUI_URL:-See intro.md browser link}" "$PASSWORD" > "$DIR/browser-connection.txt"
+chmod 600 "$DIR/browser-connection.txt"
+log 'READY: local service checks passed; open the GUI link and sign in.' 
 touch "$DIR/ready"
 
 # END EASYBUGGY SETUP

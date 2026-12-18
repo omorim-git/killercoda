@@ -19,8 +19,7 @@ for i in $(seq 1 2400); do
   if [ -f "$DIR/ready" ]; then
     sleep 1
     echo '=== Setup complete ==='
-    echo 'Browser username: trainee'
-    printf 'Browser password: '; cat "$DIR/browser-password"
+    cat "$DIR/browser-connection.txt"
     echo 'Open the browser link in the scenario instructions.'
     exit 0
   fi

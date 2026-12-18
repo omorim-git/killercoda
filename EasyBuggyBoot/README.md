@@ -83,3 +83,17 @@ JSON構文、シェル構文、参照ファイルの存在を静的確認。Dock
 ## 起動スクリプトの配置
 
 `background.sh` は短い起動用スクリプトで、実処理は `assets/setup.sh` に配置する。Killercoda の assets 機能で `/root/setup.sh` に転送し、構文と末尾マーカーを確認してから実行する。
+
+## 日本語表示と接続情報の再確認
+
+Chromiumに `LANG=ja_JP.UTF-8`、`ENABLE_CJK_FONT=1`、`CHROMIUM_CUSTOM_ARGS=--lang=ja --accept-lang=ja-JP,ja,en-US,en` を設定する。EasyBuggy側にも Spring Boot MVC の固定ロケール `ja_JP` を指定する（独自のLocaleResolverがある場合は適用されない可能性がある）。日本語表示は実環境で確認する。
+
+```bash
+APP_IP=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' easybuggy)
+curl -ksS --noproxy '*' -H 'Accept-Language: ja-JP,ja;q=0.9' "https://$APP_IP/" | head -c 3000
+cat /tmp/easybuggy-training/browser-connection.txt
+```
+
+接続情報ファイルは構築成功時に生成し、権限600で保存する。intro.mdのクリック実行コマンドで再表示できる。パスワードを公開HTTPサービスやGitHubには配置しない。
+
+今回の変更は静的検証のみ。v3の起動・画面アクセス成功は利用者による確認結果であり、v4の日本語表示は未検証。
