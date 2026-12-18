@@ -2,7 +2,7 @@
 
 ## 登録
 
-ZIPを展開し、easybuggy4sbフォルダごと既存のKillercoda連携済みGitHubリポジトリに配置する。既存のstructure.jsonがある場合は既存形式に合わせてシナリオを登録する。既存ファイルは上書きしない。
+ZIPを展開し、easybuggy4sbフォルダごと既存のKillercoda連携済みGitHubリポジトリに配置する。既存のstructure.jsonがある場合は既存形式に合わせてシナリオを登録する。更新時は既存のeasybuggy4sbフォルダに上書きする。他の演習フォルダは変更しない。
 
 ```bash
 git add easybuggy4sb/
@@ -24,7 +24,7 @@ Ubuntu 4GB上でEasyBuggy (2GB上限、Docker認識CPU数の80%を上限) とChr
 | 4 | 内部ネットワーク作成・EasyBuggy起動 |
 | 5 | EasyBuggy HTTPS応答確認 |
 | 6 | 認証付きChromium起動 |
-| 7 | 画面転送HTTP応答・コンテナ状態確認 |
+| 7 | 画面転送ポート公開確認・両IPのHTTP応答・コンテナ状態確認 |
 
 ## トラブルシューティング
 
@@ -34,7 +34,10 @@ docker ps -a
 docker logs --tail 100 easybuggy
 docker logs --tail 100 chromium
 docker network inspect easybuggy-net
-curl -I http://127.0.0.1:5800/
+docker port chromium
+ip -4 -br addr
+curl --noproxy '*' -I http://127.0.0.1:5800/
+curl --noproxy '*' -I http://172.30.1.2:5800/
 docker stats --no-stream
 ```
 
@@ -64,7 +67,7 @@ docker exec easybuggy cat /proc/net/tcp /proc/net/tcp6
 
 ## セキュリティと制約
 
-EasyBuggyは意図的に脆弱なアプリケーション。ホストにアプリのポートを公開せず、内部Dockerネットワークだけに接続する。Chromiumは画面転送用のbridgeにも接続するため外向き通信が可能であり、完全な閉域ではない。5800のみループバックとKillercodaの既定host1アドレス（存在する場合）にバインドする。画面転送はWeb認証を使用するが、KillercodaのHTTPバックエンド仕様に合わせて内部区間は平文HTTPとなる。外側がHTTPSでも完全なエンドツーエンド暗号化ではない。URLやパスワードの共有、実データ・社内資格情報の入力は禁止。社内のセキュリティ要件でこの構成が許容されない場合は使用しない。
+EasyBuggyは意図的に脆弱なアプリケーション。ホストにアプリのポートを公開せず、内部Dockerネットワークだけに接続する。Chromiumは画面転送用のbridgeにも接続するため外向き通信が可能であり、完全な閉域ではない。5800のみループバックとKillercodaの既定host1アドレス（172.30.1.2、必須）にバインドする。画面転送はWeb認証を使用するが、KillercodaのHTTPバックエンド仕様に合わせて内部区間は平文HTTPとなる。外側がHTTPSでも完全なエンドツーエンド暗号化ではない。URLやパスワードの共有、実データ・社内資格情報の入力は禁止。社内のセキュリティ要件でこの構成が許容されない場合は使用しない。
 
 ChromiumのVNC直結、Webターミナル、ファイルマネージャー、リモートデバッグは無効化。特権コンテナ、Dockerソケット・ホストディレクトリのマウントは行わない。Chromiumのサンドボックスはイメージの既定構成では無効になる可能性があるため、演習サイト以外の閲覧は禁止。
 
@@ -97,3 +100,9 @@ cat /tmp/easybuggy-training/browser-connection.txt
 接続情報ファイルは構築成功時に生成し、権限600で保存する。intro.mdのクリック実行コマンドで再表示できる。パスワードを公開HTTPサービスやGitHubには配置しない。
 
 今回の変更は静的検証のみ。v3の起動・画面アクセス成功は利用者による確認結果であり、v4の日本語表示は未検証。
+
+## v5: 502 Bad Gateway 対策
+
+Chromiumは127.0.0.1と172.30.1.2の5800番に明示的に公開する。ホストIPの出現を最大約60秒待ち、未検出ならエラー終了する。Dockerの公開設定を確認し、両IPからHTTP 2xx/3xxが返るまでREADYにしない。認証リダイレクト302は正常とする。外部プロキシ、WebSocket、ログイン後の表示は受講者のブラウザで別途確認する。172.30.1.2以外の構成には設定変更が必要。
+
+v4で確認されたループバック限定公開の原因自体は未確定。今回の変更はその状態を許容しないための対策。日本語設定、認証、接続情報再表示はv4から維持。

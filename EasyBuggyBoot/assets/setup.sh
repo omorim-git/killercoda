@@ -84,10 +84,21 @@ log '[6/7] Starting authenticated Chromium GUI'
 # A separate bridge provides host ingress only to the GUI; the app stays internal.
 PASSWORD=$(openssl rand -hex 16)
 printf '%s\n' "$PASSWORD" > "$DIR/browser-password"
-GUI_BIND=(-p 127.0.0.1:5800:5800)
-if ip -4 addr show | grep -q '172\.30\.1\.2/'; then
-  GUI_BIND+=(-p 172.30.1.2:5800:5800)
-fi
+GUI_HOST_IP=172.30.1.2
+log "Waiting for Killercoda host interface $GUI_HOST_IP"
+for i in $(seq 1 30); do
+  HOST_ADDRS=$(ip -4 -o addr show)
+  if grep -Fq " $GUI_HOST_IP/" <<< "$HOST_ADDRS"; then break; fi
+  if (( i == 30 )); then
+    log "ERROR: Killercoda host IP $GUI_HOST_IP not found"
+    ip -4 -br addr
+    exit 1
+  fi
+  if (( i % 5 == 0 )); then log "Waiting for host IP ($i/30)"; fi
+  sleep 2
+done
+GUI_BIND=(-p 127.0.0.1:5800:5800 -p "$GUI_HOST_IP:5800:5800")
+log "Chromium port binding: ${GUI_BIND[*]}"
 docker run -d --name chromium --network bridge --shm-size=512m --memory=1g \
   -e TZ=Asia/Tokyo -e LANG=ja_JP.UTF-8 -e ENABLE_CJK_FONT=1 \
   -e CHROMIUM_CUSTOM_ARGS="--lang=ja --accept-lang=ja-JP,ja,en-US,en" \
@@ -101,22 +112,41 @@ docker run -d --name chromium --network bridge --shm-size=512m --memory=1g \
 docker network connect "$NET" chromium
 # Restart after attaching the internal network so the startup URL resolves.
 docker restart chromium >/dev/null
-log '[7/7] Checking Chromium HTTP endpoint and container status'
-for i in $(seq 1 90); do
-  if [ "$(docker inspect -f '{{.State.Running}}' chromium)" != true ]; then
-    log "ERROR: Chromium stopped during startup"
+log '[7/7] Checking Chromium port mappings and HTTP endpoints'
+PORT_MAP=$(docker port chromium 5800/tcp)
+printf '%s\n' "$PORT_MAP"
+for addr in 127.0.0.1 "$GUI_HOST_IP"; do
+  if ! grep -Fxq "$addr:5800" <<< "$PORT_MAP"; then
+    log "ERROR: expected port mapping missing: $addr:5800"
     exit 1
   fi
-  if curl -fsS --noproxy '*' --max-time 5 http://127.0.0.1:5800/ -o /dev/null; then break; fi
-  if (( i == 90 )); then exit 1; fi
-  if (( i % 5 == 0 )); then log "Waiting for Chromium ($i/90)"; fi
+done
+for i in $(seq 1 90); do
+  if [ "$(docker inspect -f '{{.State.Running}}' chromium)" != true ]; then
+    log 'ERROR: Chromium stopped during startup'
+    exit 1
+  fi
+  LOCAL_STATUS=$(curl --noproxy '*' -sS --max-time 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:5800/ 2>"$DIR/gui-local-error.log" || true)
+  HOST_STATUS=$(curl --noproxy '*' -sS --max-time 5 -o /dev/null -w '%{http_code}' "http://$GUI_HOST_IP:5800/" 2>"$DIR/gui-host-error.log" || true)
+  if [[ "$LOCAL_STATUS" =~ ^[23][0-9][0-9]$ && "$HOST_STATUS" =~ ^[23][0-9][0-9]$ ]]; then
+    log "Chromium HTTP ready: localhost=$LOCAL_STATUS host=$HOST_STATUS"
+    break
+  fi
+  if (( i % 5 == 0 || i == 1 || i == 90 )); then
+    log "Waiting for Chromium ($i/90): localhost=$LOCAL_STATUS host=$HOST_STATUS"
+    cat "$DIR/gui-local-error.log" "$DIR/gui-host-error.log"
+  fi
+  if (( i == 90 )); then
+    log 'ERROR: Chromium HTTP readiness failed on one or both interfaces'
+    exit 1
+  fi
   sleep 2
 done
 docker ps --filter name=easybuggy --filter name=chromium
 GUI_URL=$(sed 's/PORT/5800/g' /etc/killercoda/host 2>/dev/null || true)
 printf 'Browser URL: %s\nBrowser username: trainee\nBrowser password: %s\nEasyBuggy URL: https://easybuggy/\n' "${GUI_URL:-See intro.md browser link}" "$PASSWORD" > "$DIR/browser-connection.txt"
 chmod 600 "$DIR/browser-connection.txt"
-log 'READY: local service checks passed; open the GUI link and sign in.' 
+log 'READY: localhost and Killercoda host HTTP checks passed; verify the external GUI link and sign in.' 
 touch "$DIR/ready"
 
 # END EASYBUGGY SETUP
