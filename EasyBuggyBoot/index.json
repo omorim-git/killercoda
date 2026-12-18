@@ -2,12 +2,35 @@
   "title": "EasyBuggy Boot 障害解析演習",
   "description": "ブラウザ操作とLinux・Dockerによる障害調査",
   "details": {
-    "intro": {"text": "intro.md", "background": "background.sh", "foreground": "foreground.sh"},
+    "intro": {
+      "text": "intro.md",
+      "background": "background.sh",
+      "foreground": "foreground.sh"
+    },
     "steps": [
-      {"title": "問題1：正常時の状態確認", "text": "step1.md"},
-      {"title": "問題2：障害発生時の調査", "text": "step2.md"}
+      {
+        "title": "問題1：正常時の状態確認",
+        "text": "step1.md"
+      },
+      {
+        "title": "問題2：障害発生時の調査",
+        "text": "step2.md"
+      }
     ],
-    "finish": {"text": "finish.md"}
+    "finish": {
+      "text": "finish.md"
+    },
+    "assets": {
+      "host01": [
+        {
+          "file": "setup.sh",
+          "target": "/root/",
+          "chmod": "+x"
+        }
+      ]
+    }
   },
-  "backend": {"imageid": "ubuntu-4GB"}
+  "backend": {
+    "imageid": "ubuntu-4GB"
+  }
 }
