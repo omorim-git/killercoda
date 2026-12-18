@@ -10,7 +10,7 @@ if [ ! -f "$DIR/setup.log" ]; then echo 'ERROR: background log not found'; exit 
 tail -n +1 -F "$DIR/setup.log" &
 TAIL_PID=$!
 trap 'kill "$TAIL_PID" 2>/dev/null || true' EXIT
-for i in $(seq 1 1800); do
+for i in $(seq 1 2400); do
   if [ -f "$DIR/failed" ]; then
     sleep 1
     echo 'ERROR: setup failed. See /tmp/easybuggy-training/setup.log'
